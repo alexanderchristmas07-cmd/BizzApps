@@ -1,0 +1,180 @@
+
+Action: file_editor create /app/frontend/src/MapPicker.tsx --file-text "import React, { useState } from \"react\";
+import { View, Text, Pressable, StyleSheet, Platform, Modal } from \"react-native\";
+import { Ionicons } from \"@expo/vector-icons\";
+import * as Location from \"expo-location\";
+import { colors, spacing, fonts } from \"@/src/theme\";
+
+type Props = {
+  latitude?: number | null;
+  longitude?: number | null;
+  address: string;
+  onChange: (loc: { latitude: number; longitude: number; address: string }) => void;
+};
+
+// Web/Native compatible map picker. On native, opens an interactive map. On web, lets user use current location or skip.
+export default function MapPicker({ latitude, longitude, address, onChange }: Props) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const useCurrent = async () => {
+    setBusy(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== \"granted\") {
+        onChange({ latitude: 0, longitude: 0, address: address || \"Location permission denied\" });
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({});
+      let label = address;
+      try {
+        const rev = await Location.reverseGeocodeAsync({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+        if (rev[0]) {
+          const r = rev[0];
+          label = [r.streetNumber, r.street, r.city, r.region, r.postalCode].filter(Boolean).join(\", \");
+        }
+      } catch {}
+      onChange({ latitude: loc.coords.latitude, longitude: loc.coords.longitude, address: label });
+    } finally {
+      setBusy(false);
+      setOpen(false);
+    }
+  };
+
+  return (
+    <View>
+      <Pressable testID=\"map-picker-button\" onPress={() => setOpen(true)} style={s.btn}>
+        <Ionicons name=\"map\" size={20} color={colors.onSurface} />
+        <Text style={s.btnText}>
+          {latitude && longitude ? `${latitude.toFixed(4)}, ${longitude.toFixed(4)}` : \"PICK ON MAP / USE GPS\"}
+        </Text>
+      </Pressable>
+
+      <Modal visible={open} animationType=\"slide\" onRequestClose={() => setOpen(false)}>
+        <View style={s.modalRoot}>
+          <View style={s.modalHeader}>
+            <Text style={s.modalTitle}>SET LOCATION</Text>
+            <Pressable testID=\"map-picker-close\" onPress={() => setOpen(false)} style={s.closeBtn}>
+              <Ionicons name=\"close\" size={22} color={colors.onSurface} />
+            </Pressable>
+          </View>
+          {Platform.OS !== \"web\" ? <NativeMap latitude={latitude} longitude={longitude} onPick={(la, lo) => onChange({ latitude: la, longitude: lo, address })} /> : (
+            <View style={s.webFallback}>
+              <Ionicons name=\"globe-outline\" size={64} color={colors.muted} />
+              <Text style={s.webFallbackTitle}>MAP UNAVAILABLE ON WEB</Text>
+              <Text style={s.webFallbackSub}>Use GPS below, or open this app on a device</Text>
+            </View>
+          )}
+          <Pressable testID=\"use-current-location\" onPress={useCurrent} disabled={busy} style={s.actionBtn}>
+            <Ionicons name=\"locate\" size={20} color=\"#fff\" />
+            <Text style={s.actionText}>{busy ? \"LOCATING...\" : \"USE MY CURRENT LOCATION\"}</Text>
+          </Pressable>
+          <Pressable testID=\"map-picker-done\" onPress={() => setOpen(false)} style={[s.actionBtn, { backgroundColor: colors.onSurface }]}>
+            <Text style={s.actionText}>DONE</Text>
+          </Pressable>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function NativeMap({ latitude, longitude, onPick }: { latitude?: number | null; longitude?: number | null; onPick: (la: number, lo: number) => void }) {
+  // Lazy load to avoid breaking web bundle
+  const Maps = require(\"react-native-maps\");
+  const MapView = Maps.default;
+  const Marker = Maps.Marker;
+  const initial = {
+    latitude: latitude || 37.7749,
+    longitude: longitude || -122.4194,
+    latitudeDelta: 0.05,
+    longitudeDelta: 0.05,
+  };
+  const [marker, setMarker] = useState({ latitude: initial.latitude, longitude: initial.longitude });
+  return (
+    <MapView
+      style={{ flex: 1 }}
+      initialRegion={initial}
+      onPress={(e: any) => {
+        const c = e.nativeEvent.coordinate;
+        setMarker(c);
+        onPick(c.latitude, c.longitude);
+      }}
+    >
+      <Marker coordinate={marker} draggable onDragEnd={(e: any) => onPick(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)} />
+    </MapView>
+  );
+}
+
+const s = StyleSheet.create({
+  btn: { flexDirection: \"row\", alignItems: \"center\", gap: spacing.sm, borderWidth: 2, borderColor: colors.border, padding: spacing.md, backgroundColor: colors.surfaceSecondary },
+  btnText: { fontFamily: fonts.monoBold, fontSize: 12, color: colors.onSurface, letterSpacing: 1, flex: 1 },
+  modalRoot: { flex: 1, backgroundColor: colors.surface },
+  modalHeader: { flexDirection: \"row\", alignItems: \"center\", padding: spacing.lg, borderBottomWidth: 2, borderColor: colors.border, paddingTop: 48 },
+  modalTitle: { fontFamily: fonts.displayBold, fontSize: 18, flex: 1, letterSpacing: 1 },
+  closeBtn: { width: 36, height: 36, alignItems: \"center\", justifyContent: \"center\", borderWidth: 2, borderColor: colors.border },
+  webFallback: { flex: 1, alignItems: \"center\", justifyContent: \"center\", padding: spacing.xl },
+  webFallbackTitle: { fontFamily: fonts.displayBold, fontSize: 16, marginTop: spacing.md, letterSpacing: 1 },
+  webFallbackSub: { fontFamily: fonts.mono, fontSize: 12, color: colors.muted, marginTop: spacing.sm, textAlign: \"center\" },
+  actionBtn: { flexDirection: \"row\", gap: spacing.sm, alignItems: \"center\", justifyContent: \"center\", backgroundColor: colors.brand, padding: spacing.lg, borderTopWidth: 2, borderColor: colors.border },
+  actionText: { fontFamily: fonts.displayBold, color: \"#fff\", fontSize: 14, letterSpacing: 1 },
+});
+"
+Observation: Create successful: /app/frontend/src/MapPicker.tsx
+
+Fetching debug logs for expo
+
+==> /var/log/supervisor/expo.err.log <==
+
+==> /var/log/supervisor/expo.out.log <==
+yarn run v1.22.22
+$ /app/frontend/node_modules/.bin/expo start --port 3000
+env: load .env
+env: export EXPO_TUNNEL_SUBDOMAIN EXPO_PACKAGER_HOSTNAME EXPO_PUBLIC_BACKEND_URL EXPO_USE_FAST_RESOLVER METRO_CACHE_ROOT EXPO_PACKAGER_PROXY_URL
+Starting project at /app/frontend
+Fast resolver is enabled.
+Metro is running in CI mode, reloads are disabled. Remove CI=true to enable watch mode.
+Starting Metro Bundler
+Waiting on http://localhost:3000
+Logs for your project will appear below.
+yarn run v1.22.22
+$ /app/frontend/node_modules/.bin/expo start --port 3000
+env: load .env
+env: export EXPO_TUNNEL_SUBDOMAIN EXPO_PACKAGER_HOSTNAME EXPO_PUBLIC_BACKEND_URL EXPO_USE_FAST_RESOLVER METRO_CACHE_ROOT EXPO_PACKAGER_PROXY_URL
+Starting project at /app/frontend
+Fast resolver is enabled.
+Metro is running in CI mode, reloads are disabled. Remove CI=true to enable watch mode.
+Starting Metro Bundler
+Waiting on http://localhost:3000
+Logs for your project will appear below.
+
+
+Fetching debug logs for backend
+
+==> /var/log/supervisor/backend.err.log <==
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [267]
+INFO:     Stopping reloader process [236]
+INFO:     Will watch for changes in these directories: ['/app/backend']
+INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+INFO:     Started reloader process [372] using WatchFiles
+INFO:     Started server process [408]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+WARNING:  WatchFiles detected changes in 'server.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [408]
+INFO:     Started server process [722]
+INFO:     Waiting for application startup.
+2026-06-09 17:21:01,165 - server - INFO - Indexes ready
+INFO:     Application startup complete.
+
+==> /var/log/supervisor/backend.out.log <==
+
+
+Fetching debug logs for mongodb
+
+tail: cannot open '/var/log/supervisor/mongodb*.log' for reading: No such file or directory
